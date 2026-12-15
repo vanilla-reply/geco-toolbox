@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Geco-T Booking Modal(2025)
 // @namespace    https://geco.reply.com/
-// @version      3.36
+// @version      3.37
 // @description  Tweaks for our precious Geco
 // @author       sku, fsf, dkr, pna, fro, dor, r.allenstein@reply.de, o.poglitsch@reply.de
 // @match        https://geco.reply.com/*
@@ -14,6 +14,11 @@
 // @noframes
 // ==/UserScript==
 // == Changelog ========================================================================================================
+// 3.37         Clear start and end time when the booked hours of a day drop to 0
+//              Fix width and arrow position of office select box
+//              Add setting to show the work package field (hidden by default)
+//              Move text after the ticket number from the ticket field to the task description
+//              Add project PART-TIME (6) to the project blacklist
 // 3.36         Keep manually entered end times instead of overwriting them with the calculated one
 // 3.35         Fix width of ticket input box
 
@@ -48,8 +53,9 @@ var GecoConfigDefaults = {
     breakMinutes: 45,
     breakMode: 'auto',
     enableFixedEndTime: true,
+    showPackage: false,
     defaultOfficeId: '2',
-    projectBlacklist: [7]
+    projectBlacklist: [6, 7] // 6 = PART-TIME, 7 = OTHER ABSENCES
 };
 
 var GecoConfig = {
@@ -135,6 +141,11 @@ var GecoConfig = {
         return value === true || value === 'true';
     },
 
+    isPackageVisible: function() {
+        var value = this.get('showPackage');
+        return value === true || value === 'true';
+    },
+
     saveFromDialog: function($dialog) {
         this.set('dayStartTime', $dialog.find('input[name="dayStartTime"]').val());
         this.set('dayEndTime', $dialog.find('input[name="dayEndTime"]').val());
@@ -142,6 +153,7 @@ var GecoConfig = {
         this.set('breakMinutes', parseInt($dialog.find('input[name="breakMinutes"]').val(), 10));
         this.set('breakMode', $dialog.find('input[name="breakMode"]:checked').val());
         this.set('enableFixedEndTime', $dialog.find('input[name="enableFixedEndTime"]').is(':checked'));
+        this.set('showPackage', $dialog.find('input[name="showPackage"]').is(':checked'));
     },
 
     reset: function() {
@@ -151,6 +163,7 @@ var GecoConfig = {
         this.set('breakMinutes', GecoConfigDefaults.breakMinutes);
         this.set('breakMode', GecoConfigDefaults.breakMode);
         this.set('enableFixedEndTime', GecoConfigDefaults.enableFixedEndTime);
+        this.set('showPackage', GecoConfigDefaults.showPackage);
     },
 
     getDefaultOfficeId: function() {
@@ -237,7 +250,8 @@ var GecoExtension = {
             .geco-fe-enabled .editbox input[type="text"], .geco-fe-enabled .editbox textarea { width: 280px !important; } \
             .geco-fe-enabled .editbox input[type="text"][disabled], .geco-fe-enabled .editbox textarea[disabled] { color: #999 !important; } \
             .geco-fe-enabled .editbox input.readonly { border-color: white; box-shadow: none; padding: 2px 0 0; height: 20px; margin-left: -10px; } \
-            .geco-fe-enabled .editbox .selectbox { width: 289px !important; margin-left: -1px; } \
+            .geco-fe-enabled .editbox .selectbox { width: 289px !important; margin-left: -1px; background-position-x: 267px; } \
+            .geco-fe-enabled .editbox .selectbox #btn-office { width: 264px; } \
             .geco-fe-enabled .table__cell[data-status="1"] { background-color: #54C9EA !important; border-width: 0; color: white; } \
             .geco-fe-enabled .table__cell[data-status="2"] { background-color: #79c143 !important; border-width: 0; color: white; } \
             .geco-fe-enabled .table__cell[data-status="3"] { background-color: #F06EAA !important; border-width: 0; color: white; } \
@@ -255,6 +269,9 @@ var GecoExtension = {
             .geco-fe-enabled .editbox .editbox__field:nth-child(odd) .task-extension { background-color: rgba(121,193,67,0.2); } \
             .geco-fe-enabled .task-extension input.inputbox.ticket { width: 90px !important; margin-right: 3px; margin-bottom: 5px; } \
             .geco-fe-enabled .task-extension input.inputbox.package { width: 130px !important; margin-bottom: 5px; } \
+            .geco-fe-enabled.geco-fe-hide-package .task-extension input.inputbox.package { display: none; } \
+            .geco-fe-enabled.geco-fe-hide-package .task-extension input.inputbox.ticket { width: 235px !important; } \
+            .geco-fe-enabled.geco-fe-hide-package .task-extension input.inputbox.hours { margin-right: 0; } \
             .geco-fe-enabled .task-extension input.inputbox.hours { width: 30px !important; margin-right: 3px; margin-bottom: 5px; } \
             .geco-fe-enabled .task-extension input.inputbox.task { width: 280px !important; margin-right: 3px; margin-bottom: 5px; } \
             .geco-fe-enabled .task-extension input.inputbox.epicKey { background-color: #efefef; width: 60px !important; margin-right: 3px; margin-bottom: 5px; display: none; } \
@@ -385,6 +402,7 @@ var GecoExtension = {
         $('.geco-fe-settings-overlay, .geco-fe-settings-dialog').remove();
 
         var fixedEndTimeChecked = GecoConfig.isFixedEndTimeEnabled() ? ' checked="checked"' : '';
+        var showPackageChecked = GecoConfig.isPackageVisible() ? ' checked="checked"' : '';
         var fixedBreakChecked = GecoConfig.getBreakMode() === 'fixed' ? ' checked="checked"' : '';
         var autoBreakChecked = GecoConfig.getBreakMode() === 'auto' ? ' checked="checked"' : '';
         var officeOptionsHtml = this._getOfficeOptionsHtml();
@@ -402,6 +420,10 @@ var GecoExtension = {
             '<div class="geco-fe-settings-hint geco-fe-office-loading-hint" style="display:none;">' +
             'Office values are not loaded yet. Open a booking cell once so GECO loads them, then this dropdown will update automatically.' +
             '</div>' +
+
+            '<label class="geco-fe-settings-checkbox">' +
+            '<input type="checkbox" name="showPackage"' + showPackageChecked + ' /> Show work package field' +
+            '</label>' +
 
             '<label for="geco-fe-day-start-time">Start time</label>' +
             '<input type="text" id="geco-fe-day-start-time" name="dayStartTime" value="' + GecoConfig.getDayStartTime() + '" placeholder="08:30" />' +
@@ -531,6 +553,7 @@ var GecoExtension = {
         }
 
         GecoConfig.saveFromDialog($dialog);
+        this._applyPackageVisibility();
         this._closeSettingsDialog();
 
         if ($('body').hasClass('geco-fe-enabled')) {
@@ -540,6 +563,7 @@ var GecoExtension = {
 
     _resetSettingsDialog: function() {
         GecoConfig.reset();
+        this._applyPackageVisibility();
         this._closeSettingsDialog();
         this._openSettingsDialog();
     },
@@ -548,7 +572,13 @@ var GecoExtension = {
         return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
     },
 
+    // Only hides the field, so work packages of existing entries are kept when saving.
+    _applyPackageVisibility: function() {
+        $('body').toggleClass('geco-fe-hide-package', !GecoConfig.isPackageVisible());
+    },
+
     _enableExtension: function() {
+        this._applyPackageVisibility();
         this._highlightCurrentDay();
         this._observeSummaryHours();
 
@@ -727,9 +757,11 @@ var GecoExtension = {
 
         $(document).off('keyup.geco blur.geco', '.task-extension input');
         $(document).off('click.geco', '.task-extension input');
+        $(document).off('paste.geco', '.task-extension input.ticket');
 
         $(document).on('keyup.geco blur.geco', '.task-extension input', $.proxy(this._inputChange, this));
         $(document).on('click.geco', '.task-extension input', $.proxy(this._inputClick, this));
+        $(document).on('paste.geco', '.task-extension input.ticket', $.proxy(this._ticketPaste, this));
     },
 
     _autofill: function(e) {
@@ -857,9 +889,23 @@ var GecoExtension = {
             }
         }
 
+        if ($this.hasClass('ticket')) {
+            var wasFocused = document.activeElement === $this[0];
+
+            // While typing, continue in the task field, so the rest of the description ends up there.
+            if (this._moveTicketTextToTask($this) && wasFocused) {
+                var $task = $this.closest('.task-extension').find('input.task');
+
+                $task.focus();
+                $task[0].setSelectionRange($task.val().length, $task.val().length);
+            }
+        }
+
         if (e && e.which == 13) {
-            if ($this.next('input').length) {
-                $this.next().focus();
+            var $nextInput = $this.nextAll('input:visible').first();
+
+            if ($nextInput.length) {
+                $nextInput.focus();
             } else {
                 this._updateText();
                 this._extendInputFields();
@@ -869,6 +915,34 @@ var GecoExtension = {
         }
 
         this._updateText();
+    },
+
+    _moveTicketTextToTask: function($ticket) {
+        var match = $ticket.val().match(/^\s*([A-Za-z][A-Za-z0-9]*-\d+)\s+(\S.*)$/);
+        var $task = $ticket.closest('.task-extension').find('input.task');
+
+        if (!match || $task.val() !== '') {
+            return false;
+        }
+
+        $ticket.val(match[1]);
+        $task.val(this._filterInput('text', match[2]));
+
+        return true;
+    },
+
+    _ticketPaste: function(e) {
+        var self = this;
+        var $ticket = $(e.currentTarget);
+
+        // The pasted text is only available in the field after the paste event.
+        // Ticket and task are both filled then, so continue with the hours.
+        setTimeout(function() {
+            if (self._moveTicketTextToTask($ticket)) {
+                $ticket.closest('.task-extension').find('input.hours').focus();
+                self._updateText();
+            }
+        }, 0);
     },
 
     _inputClick: function(e) {
@@ -1105,6 +1179,14 @@ var GecoExtension = {
         return excluded;
     },
 
+    _clearTimeInput: function($input) {
+        if ($input.val() !== '') {
+            $input.val('');
+            $input.trigger('change');
+            $input.trigger('focusout');
+        }
+    },
+
     _updateDayEndTimeFromSummary: function(day) {
         function timeToMinutes(time) {
             var parts = time.split(':');
@@ -1139,19 +1221,19 @@ var GecoExtension = {
             totalHours = 0;
         }
 
+        if (grossHours > 0) {
+            $startInput.data('gecoHadHours', true);
+        } else if ($startInput.data('gecoHadHours')) {
+            // Only clear when hours were removed, so times entered before booking any hours are kept.
+            $startInput.data('gecoHadHours', false);
+            this._clearTimeInput($startInput);
+            this._clearTimeInput($endInput);
+            return;
+        }
+
         if (grossHours > 0 && totalHours <= 0) {
-            if ($startInput.val() !== '') {
-                $startInput.val('');
-                $startInput.trigger('change');
-                $startInput.trigger('focusout');
-            }
-
-            if ($endInput.val() !== '') {
-                $endInput.val('');
-                $endInput.trigger('change');
-                $endInput.trigger('focusout');
-            }
-
+            this._clearTimeInput($startInput);
+            this._clearTimeInput($endInput);
             return;
         }
 
