@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Geco-T Booking Modal(2025)
 // @namespace    https://geco.reply.com/
-// @version      3.35
+// @version      3.36
 // @description  Tweaks for our precious Geco
 // @author       sku, fsf, dkr, pna, fro, dor, r.allenstein@reply.de, o.poglitsch@reply.de
 // @match        https://geco.reply.com/*
@@ -14,6 +14,7 @@
 // @noframes
 // ==/UserScript==
 // == Changelog ========================================================================================================
+// 3.36         Keep manually entered end times instead of overwriting them with the calculated one
 // 3.35         Fix width of ticket input box
 
 /*jshint multistr:true */
@@ -1177,7 +1178,18 @@ var GecoExtension = {
         var endMin = dayStart + Math.round(totalHours * 60) + breakMinutes;
         var newEnd = GecoConfig.isFixedEndTimeEnabled() ? GecoConfig.getDayEndTime() : toHHMM(endMin);
 
-        if ($endInput.val() !== newEnd) {
+        // An existing end time that this script did not set itself was entered manually: keep it.
+        // Clearing the field switches the day back to the automatic end time.
+        var currentEnd = $.trim($endInput.val());
+        var lastAutoEnd = $endInput.data('gecoAutoEndTime');
+
+        if (currentEnd !== '' && currentEnd !== newEnd && currentEnd !== lastAutoEnd) {
+            return;
+        }
+
+        $endInput.data('gecoAutoEndTime', newEnd);
+
+        if (currentEnd !== newEnd) {
             $endInput.val(newEnd);
             $endInput.trigger('change');
             $endInput.trigger('focusout');
